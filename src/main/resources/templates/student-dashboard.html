@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Student Dashboard - Attendance System')}"></head>
+
+<body>
+    <!-- Navigation -->
+    <nav th:replace="~{layout :: navbar}"></nav>
+
+    <!-- Main Content -->
+    <div class="content-wrapper">
+        <div class="container">
+            <!-- Page Header -->
+            <div class="row mb-4">
+                <div class="col text-center">
+                    <h2 class="fw-bold">
+                        <i class="bi bi-person-check text-success me-2"></i>
+                        Student Dashboard
+                    </h2>
+                    <p class="text-muted">Check in to your class attendance session</p>
+                </div>
+            </div>
+
+            <!-- Check-in Card -->
+            <div class="row">
+                <div class="col-lg-6 mx-auto">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="mb-0">
+                                <i class="bi bi-qr-code-scan me-2"></i>
+                                Check In to Class
+                            </h5>
+                        </div>
+                        <div class="card-body p-4">
+                            <!-- Alert Box (Hidden initially) -->
+                            <div id="alertBox" class="alert" style="display: none;" role="alert"></div>
+
+                            <!-- Info Message -->
+                            <div class="alert alert-info">
+                                <i class="bi bi-info-circle me-2"></i>
+                                <strong>How to check in:</strong> Enter your institutional email and paste the session code from the QR code displayed by your professor.
+                            </div>
+
+                            <!-- Student Email Input -->
+                            <div class="mb-4">
+                                <label for="studentId" class="form-label fw-semibold">
+                                    <i class="bi bi-envelope me-1"></i> Institutional Email
+                                </label>
+                                <input type="email" id="studentId" class="form-control form-control-lg"
+                                       placeholder="e.g., popescu.ion@student.utcluj.ro">
+                                <div class="form-text">Your institutional email address (lastname.firstname@student.utcluj.ro)</div>
+                            </div>
+
+                            <!-- Session Code Input -->
+                            <div class="mb-4">
+                                <label for="sessionCode" class="form-label fw-semibold">
+                                    <i class="bi bi-key me-1"></i> Session Code
+                                </label>
+                                <textarea id="sessionCode" class="form-control font-monospace" rows="3"
+                                          placeholder="Paste the session code from QR code here"></textarea>
+                                <div class="form-text">Scan the QR code or paste the session code provided by your professor</div>
+                            </div>
+
+                            <!-- Check-in Button -->
+                            <div class="d-grid gap-2 mb-3">
+                                <button class="btn btn-success btn-lg" onclick="checkIn()">
+                                    <i class="bi bi-check-circle me-2"></i>
+                                    Check In Now
+                                </button>
+                            </div>
+
+                            <!-- View History Link -->
+                            <div class="text-center">
+                                <a href="#" class="text-decoration-none" onclick="viewHistory(); return false;">
+                                    <i class="bi bi-clock-history me-1"></i>
+                                    View My Attendance History
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Stats Card (Optional) -->
+                    <div class="card mt-4">
+                        <div class="card-body text-center py-4">
+                            <h6 class="text-muted mb-3">Quick Tips</h6>
+                            <div class="row g-3">
+                                <div class="col-4">
+                                    <i class="bi bi-camera text-primary fs-3 mb-2 d-block"></i>
+                                    <small>Scan QR</small>
+                                </div>
+                                <div class="col-4">
+                                    <i class="bi bi-clipboard-check text-success fs-3 mb-2 d-block"></i>
+                                    <small>Quick Check-in</small>
+                                </div>
+                                <div class="col-4">
+                                    <i class="bi bi-graph-up text-info fs-3 mb-2 d-block"></i>
+                                    <small>Track History</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer th:replace="~{layout :: footer}"></footer>
+
+    <script th:inline="javascript">
+        // Show alert message
+        function showAlert(message, isSuccess) {
+            const alertBox = document.getElementById('alertBox');
+            alertBox.textContent = message;
+            alertBox.className = 'alert ' + (isSuccess ? 'alert-success' : 'alert-danger');
+            alertBox.style.display = 'block';
+
+            // Auto-hide after 5 seconds
+            setTimeout(() => {
+                alertBox.style.display = 'none';
+            }, 5000);
+
+            // Scroll to alert
+            alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        // Silently get GPS — resolves with {latitude, longitude} or {null, null}
+        function getGPSPosition() {
+            return new Promise((resolve) => {
+                if (!navigator.geolocation) {
+                    resolve({ latitude: null, longitude: null });
+                    return;
+                }
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+                    ()    => resolve({ latitude: null, longitude: null }),
+                    { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+                );
+            });
+        }
+
+        // Check in to class
+        async function checkIn() {
+            const studentEmail = document.getElementById('studentId').value.trim().toLowerCase();
+            const sessionCodeRaw = document.getElementById('sessionCode').value.trim();
+
+            if (!studentEmail) {
+                showAlert('⚠️ Please enter your institutional email', false);
+                return;
+            }
+
+            // Validate institutional email format
+            const emailPattern = /^[a-z]+\.[a-z]+@student\.utcluj\.ro$/i;
+            if (!emailPattern.test(studentEmail)) {
+                showAlert('⚠️ Please enter a valid institutional email (e.g., popescu.ion@student.utcluj.ro)', false);
+                return;
+            }
+
+            if (!sessionCodeRaw) {
+                showAlert('⚠️ Please enter the session code', false);
+                return;
+            }
+
+            // Extract session code from QR data if needed
+            let sessionCode = sessionCodeRaw;
+            if (sessionCodeRaw.includes('SESSION:')) {
+                const match = sessionCodeRaw.match(/SESSION:([^|]+)/);
+                if (match) {
+                    sessionCode = match[1];
+                }
+            }
+
+            // Show a subtle "locating…" hint while GPS acquires
+            const btn = document.querySelector('button[onclick="checkIn()"]');
+            const origText = btn.innerHTML;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Locating…';
+            btn.disabled = true;
+
+            let gpsCoords = { latitude: null, longitude: null };
+            try {
+                gpsCoords = await getGPSPosition();
+            } finally {
+                btn.innerHTML = origText;
+                btn.disabled = false;
+            }
+
+            const requestData = {
+                studentId: studentEmail,
+                sessionCode: sessionCode,
+                deviceInfo: navigator.userAgent,
+                latitude:  gpsCoords.latitude,
+                longitude: gpsCoords.longitude
+            };
+
+            try {
+                const response = await fetch('/api/student/attendance/checkin', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestData)
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showAlert('✅ ' + data.message + ' - ' + data.courseName + ' at ' + data.checkInTime, true);
+                    document.getElementById('sessionCode').value = '';
+                } else {
+                    showAlert('❌ ' + data.message, false);
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showAlert('❌ An error occurred while checking in. Please try again.', false);
+            }
+        }
+
+        // View attendance history
+        function viewHistory() {
+            const studentEmail = document.getElementById('studentId').value.trim().toLowerCase();
+
+            if (!studentEmail) {
+                showAlert('⚠️ Please enter your institutional email first', false);
+                return;
+            }
+
+            window.location.href = '/student/history/' + encodeURIComponent(studentEmail);
+        }
+
+        // Allow Enter key in session code textarea to submit
+        document.getElementById('sessionCode').addEventListener('keypress', function(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                checkIn();
+            }
+        });
+
+        // Prefill session code if provided from URL
+        const prefillSession = /*[[${prefillSession}]]*/ null;
+        if (prefillSession) {
+            const el = document.getElementById('sessionCode');
+            if (el && !el.value) {
+                el.value = prefillSession;
+            }
+        }
+
+        // Save student email to localStorage for convenience
+        const studentIdInput = document.getElementById('studentId');
+        const savedStudentEmail = localStorage.getItem('studentEmail');
+        if (savedStudentEmail) {
+            studentIdInput.value = savedStudentEmail;
+        }
+
+        studentIdInput.addEventListener('blur', function() {
+            if (this.value.trim()) {
+                localStorage.setItem('studentEmail', this.value.trim().toLowerCase());
+            }
+        });
+    </script>
+</body>
+</html>
+

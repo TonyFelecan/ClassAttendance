@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Live Attendance - Session')}"></head>
+
+<body>
+    <!-- Navigation -->
+    <nav th:replace="~{layout :: navbar}"></nav>
+
+    <!-- Main Content -->
+    <div class="content-wrapper">
+        <div class="container-fluid px-4">
+
+            <!-- Page Header -->
+            <div class="row mb-3 align-items-center">
+                <div class="col">
+                    <h2 class="fw-bold">
+                        <i class="bi bi-broadcast text-primary me-2"></i>
+                        Live Attendance Monitoring
+                    </h2>
+                    <p class="text-muted mb-1">Session ID: <strong th:text="${sessionId}">-</strong></p>
+                    <span id="connectionStatus" class="badge bg-secondary">
+                        <i class="bi bi-circle-fill"></i> Connecting...
+                    </span>
+                </div>
+                <div class="col-auto d-flex gap-2 mt-2">
+                    <button class="btn btn-danger" onclick="closeSession()">
+                        <i class="bi bi-x-circle me-1"></i> Close Session
+                    </button>
+                    <a href="/professor" class="btn btn-outline-secondary">
+                        <i class="bi bi-arrow-left me-1"></i> Back
+                    </a>
+                </div>
+            </div>
+
+            <div class="row g-4">
+
+                <!-- Left: QR Code Panel -->
+                <div class="col-lg-4">
+
+                    <div class="card mb-3">
+                        <div class="card-header bg-primary text-white">
+                            <h5 class="mb-0">
+                                <i class="bi bi-qr-code me-2"></i>
+                                Session QR Code
+                            </h5>
+                        </div>
+                        <div class="card-body text-center">
+
+                            <div id="qrLoadingSpinner" class="py-4">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="visually-hidden">Loading...</span>
+                                </div>
+                                <p class="text-muted mt-2 small">Loading QR code...</p>
+                            </div>
+
+                            <img id="sessionQRImage" src="" alt="QR Code"
+                                 class="img-fluid mb-3" style="max-width: 220px; display: none;">
+
+                            <div id="qrDetails" style="display: none;">
+                                <div class="alert alert-light border text-start p-2 mb-2">
+                                    <small class="text-muted">Course</small>
+                                    <div class="fw-bold" id="qrCourseName">—</div>
+                                </div>
+                                <div class="row g-1 text-start small mb-2">
+                                    <div class="col-6">
+                                        <div class="border rounded p-2">
+                                            <small class="text-muted d-block">Created</small>
+                                            <span id="qrCreated">—</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="border rounded p-2">
+                                            <small class="text-muted d-block">Expires</small>
+                                            <span id="qrExpires" class="text-success">—</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="input-group input-group-sm mb-2">
+                                    <span class="input-group-text"><i class="bi bi-hash"></i></span>
+                                    <input type="text" id="qrSessionCode"
+                                           class="form-control font-monospace" readonly>
+                                    <button class="btn btn-outline-secondary"
+                                            onclick="copySessionCode()" title="Copy code">
+                                        <i class="bi bi-clipboard"></i>
+                                    </button>
+                                </div>
+                                <div id="qrExpiredBadge"
+                                     class="badge bg-danger w-100 py-2"
+                                     style="display:none; font-size:.85rem;">
+                                    <i class="bi bi-exclamation-triangle me-1"></i> Session Expired
+                                </div>
+                            </div>
+
+                            <div id="qrErrorMsg" class="alert alert-danger small" style="display:none;">
+                                <i class="bi bi-exclamation-circle me-1"></i> Failed to load QR code.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Attendance Count -->
+                    <div class="card bg-primary text-white">
+                        <div class="card-body text-center py-3">
+                            <i class="bi bi-people-fill fs-2 mb-2"></i>
+                            <h1 class="display-4 fw-bold mb-0" id="attendanceCount">0</h1>
+                            <p class="mb-0">Total Attendees</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Live Attendance Feed -->
+                <div class="col-lg-8">
+                    <div class="card">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0">
+                                <i class="bi bi-clock-history me-2"></i>
+                                Recent Check-ins
+                            </h5>
+                            <span class="badge bg-success">
+                                <i class="bi bi-broadcast me-1"></i> Live
+                            </span>
+                        </div>
+                        <div class="card-body p-0">
+                            <div id="attendanceList" style="max-height: 600px; overflow-y: auto;">
+                                <div class="text-center p-5 text-muted">
+                                    <i class="bi bi-hourglass-split fs-1 mb-3 d-block"></i>
+                                    <p>Waiting for students to check in...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer th:replace="~{layout :: footer}"></footer>
+
+    <!-- WebSocket Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+
+    <script th:inline="javascript">
+        const sessionId = /*[[${sessionId}]]*/ '0';
+        let stompClient = null;
+        let expiryInterval = null;
+
+        // ── QR Code loader ────────────────────────────────────────────
+        async function loadSessionQR() {
+            try {
+                const res = await fetch('/api/professor/sessions/' + sessionId + '/qrcode');
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+
+                document.getElementById('sessionQRImage').src =
+                    'data:image/png;base64,' + data.qrCodeBase64;
+                document.getElementById('sessionQRImage').style.display = 'block';
+                document.getElementById('qrLoadingSpinner').style.display = 'none';
+
+                document.getElementById('qrCourseName').textContent =
+                    (data.courseCode || '') +
+                    (data.courseName ? ' \u2013 ' + data.courseName : '');
+
+                document.getElementById('qrSessionCode').value = data.sessionCode || '';
+
+                const created = data.startTime
+                    ? new Date(data.startTime).toLocaleTimeString() : '—';
+                document.getElementById('qrCreated').textContent = created;
+
+                if (data.expirationTime) {
+                    const expiresAt = new Date(data.expirationTime);
+                    function updateExpiry() {
+                        const diff = expiresAt - new Date();
+                        const el = document.getElementById('qrExpires');
+                        if (diff <= 0) {
+                            el.textContent = expiresAt.toLocaleTimeString();
+                            el.className = 'text-danger fw-bold';
+                            document.getElementById('qrExpiredBadge').style.display = 'block';
+                            clearInterval(expiryInterval);
+                        } else {
+                            const m = Math.floor(diff / 60000);
+                            const s = Math.floor((diff % 60000) / 1000);
+                            el.textContent = expiresAt.toLocaleTimeString() +
+                                ' (' + m + 'm ' + s + 's)';
+                            el.className = diff < 60000 ? 'text-warning fw-bold' : 'text-success';
+                        }
+                    }
+                    updateExpiry();
+                    expiryInterval = setInterval(updateExpiry, 1000);
+                }
+
+                document.getElementById('qrDetails').style.display = 'block';
+            } catch (e) {
+                console.error('QR load error:', e);
+                document.getElementById('qrLoadingSpinner').style.display = 'none';
+                document.getElementById('qrErrorMsg').style.display = 'block';
+            }
+        }
+
+        function copySessionCode() {
+            const inp = document.getElementById('qrSessionCode');
+            inp.select();
+            document.execCommand('copy');
+            showToast('Session code copied!');
+        }
+
+        // ── WebSocket ─────────────────────────────────────────────────
+        function connect() {
+            const socket = new SockJS('/ws-attendance');
+            stompClient = Stomp.over(socket);
+            stompClient.debug = null;
+
+            stompClient.connect({}, function(frame) {
+                updateConnectionStatus(true);
+                stompClient.subscribe('/topic/attendance/' + sessionId, function(message) {
+                    handleAttendanceUpdate(JSON.parse(message.body));
+                });
+                loadExistingAttendances();
+            }, function(error) {
+                console.error('WS error:', error);
+                updateConnectionStatus(false);
+                setTimeout(connect, 5000);
+            });
+        }
+
+        function updateConnectionStatus(connected) {
+            const el = document.getElementById('connectionStatus');
+            if (connected) {
+                el.innerHTML = '<i class="bi bi-circle-fill"></i> Connected';
+                el.className = 'badge bg-success';
+            } else {
+                el.innerHTML = '<i class="bi bi-circle-fill"></i> Disconnected';
+                el.className = 'badge bg-danger';
+            }
+        }
+
+        function handleAttendanceUpdate(update) {
+            const countEl = document.getElementById('attendanceCount');
+            countEl.textContent = update.attendanceCount;
+            countEl.classList.add('pulse');
+            setTimeout(() => countEl.classList.remove('pulse'), 500);
+
+            const list = document.getElementById('attendanceList');
+            if (list.querySelector('.text-center')) list.innerHTML = '';
+
+            const item = document.createElement('div');
+            item.className = 'list-group-item list-group-item-action border-0 border-bottom';
+            item.style.animation = 'slideIn 0.3s ease';
+            item.innerHTML = `
+                <div class="d-flex justify-content-between align-items-center py-2">
+                    <div>
+                        <i class="bi bi-person-check-fill text-success me-2"></i>
+                        <strong>${update.studentName}</strong>
+                        <span class="badge bg-success ms-2">New</span>
+                    </div>
+                    <span class="text-muted">
+                        <i class="bi bi-clock me-1"></i>${update.checkInTime}
+                    </span>
+                </div>`;
+            list.insertBefore(item, list.firstChild);
+            setTimeout(() => { const b = item.querySelector('.badge'); if (b) b.remove(); }, 3000);
+        }
+
+        async function loadExistingAttendances() {
+            try {
+                const res = await fetch('/api/professor/sessions/' + sessionId + '/attendances');
+                if (!res.ok) return;
+                const attendances = await res.json();
+                document.getElementById('attendanceCount').textContent = attendances.length;
+
+                if (attendances.length > 0) {
+                    const list = document.getElementById('attendanceList');
+                    list.innerHTML = '';
+                    attendances.reverse().forEach(a => {
+                        const time = new Date(a.checkInTime).toLocaleTimeString();
+                        const name = a.student.firstName + ' ' + a.student.lastName;
+                        const item = document.createElement('div');
+                        item.className = 'list-group-item list-group-item-action border-0 border-bottom';
+                        item.innerHTML = `
+                            <div class="d-flex justify-content-between align-items-center py-2">
+                                <div>
+                                    <i class="bi bi-person-check-fill text-primary me-2"></i>
+                                    <strong>${name}</strong>
+                                </div>
+                                <span class="text-muted">
+                                    <i class="bi bi-clock me-1"></i>${time}
+                                </span>
+                            </div>`;
+                        list.appendChild(item);
+                    });
+                }
+            } catch (e) {
+                console.error('Error loading attendances:', e);
+            }
+        }
+
+        async function closeSession() {
+            if (!confirm('Close this session? Students will no longer be able to check in.')) return;
+            try {
+                const res = await fetch('/api/professor/sessions/' + sessionId + '/deactivate',
+                    { method: 'POST' });
+                if (res.ok) {
+                    showToast('Session closed successfully');
+                    setTimeout(() => { window.location.href = '/professor'; }, 1200);
+                } else {
+                    alert('Failed to close session');
+                }
+            } catch (e) {
+                console.error(e);
+                alert('An error occurred while closing the session');
+            }
+        }
+
+        function showToast(message) {
+            const t = document.createElement('div');
+            t.className = 'position-fixed bottom-0 end-0 p-3';
+            t.style.zIndex = '9999';
+            t.innerHTML = `<div class="toast show" role="alert">
+                <div class="toast-header">
+                    <i class="bi bi-check-circle-fill text-success me-2"></i>
+                    <strong class="me-auto">Info</strong>
+                    <button type="button" class="btn-close"
+                            onclick="this.closest('.position-fixed').remove()"></button>
+                </div>
+                <div class="toast-body">${message}</div>
+            </div>`;
+            document.body.appendChild(t);
+            setTimeout(() => t.remove(), 3000);
+        }
+
+        window.addEventListener('load', function () {
+            loadSessionQR();
+            connect();
+        });
+
+        window.addEventListener('beforeunload', function () {
+            if (stompClient) stompClient.disconnect();
+            if (expiryInterval) clearInterval(expiryInterval);
+        });
+
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes slideIn {
+                from { opacity: 0; transform: translateX(-20px); }
+                to   { opacity: 1; transform: translateX(0); }
+            }
+            .pulse { animation: pulse 0.5s; }
+            @keyframes pulse {
+                0%, 100% { transform: scale(1); }
+                50%       { transform: scale(1.1); }
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>
+

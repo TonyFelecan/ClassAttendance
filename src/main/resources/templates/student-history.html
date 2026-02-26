@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Attendance History - Student')}"></head>
+
+<body>
+    <!-- Navigation -->
+    <nav th:replace="~{layout :: navbar}"></nav>
+
+    <!-- Main Content -->
+    <div class="content-wrapper">
+        <div class="container">
+            <!-- Page Header -->
+            <div class="row mb-4">
+                <div class="col">
+                    <h2 class="fw-bold">
+                        <i class="bi bi-clock-history text-success me-2"></i>
+                        My Attendance History
+                    </h2>
+                    <p class="text-muted">
+                        Email: <strong class="text-dark" th:text="${studentId}">-</strong>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Statistics Card -->
+            <div class="row mb-4">
+                <div class="col-md-4">
+                    <div class="card bg-gradient" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+                        <div class="card-body text-white text-center py-4">
+                            <i class="bi bi-calendar-check fs-1 mb-3 d-block"></i>
+                            <h1 class="display-4 fw-bold mb-0" id="totalClasses">0</h1>
+                            <p class="mb-0 fs-5">Total Classes Attended</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Attendance Records Card -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="bi bi-list-check me-2"></i>
+                        Attendance Records
+                    </h5>
+                </div>
+                <div class="card-body p-0">
+                    <!-- Loading Message -->
+                    <div id="loadingMessage" class="text-center p-5">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-3 text-muted">Loading your attendance history...</p>
+                    </div>
+
+                    <!-- Attendance Table -->
+                    <div id="historyTableContainer" style="display: none;">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0" id="historyTable">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th scope="col">
+                                            <i class="bi bi-book me-1"></i> Course
+                                        </th>
+                                        <th scope="col">
+                                            <i class="bi bi-calendar me-1"></i> Date
+                                        </th>
+                                        <th scope="col">
+                                            <i class="bi bi-clock me-1"></i> Check-in Time
+                                        </th>
+                                        <th scope="col">
+                                            <i class="bi bi-hash me-1"></i> Session ID
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody id="historyBody">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Empty State -->
+                    <div id="emptyMessage" class="text-center p-5" style="display: none;">
+                        <i class="bi bi-inbox fs-1 text-muted mb-3 d-block"></i>
+                        <h5 class="text-muted">No Attendance Records Found</h5>
+                        <p class="text-muted">You haven't checked in to any classes yet.</p>
+                        <a href="/student" class="btn btn-primary mt-3">
+                            <i class="bi bi-plus-circle me-2"></i>
+                            Check In Now
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="row mt-4">
+                <div class="col">
+                    <a href="/student" class="btn btn-outline-secondary btn-lg">
+                        <i class="bi bi-arrow-left me-2"></i>
+                        Back to Dashboard
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer th:replace="~{layout :: footer}"></footer>
+
+    <script th:inline="javascript">
+        const studentId = /*[[${studentId}]]*/ '';
+
+        // Load attendance history
+        async function loadHistory() {
+            try {
+                const response = await fetch('/api/student/attendance/history/' + encodeURIComponent(studentId));
+
+                if (response.ok) {
+                    const attendances = await response.json();
+
+                    document.getElementById('loadingMessage').style.display = 'none';
+
+                    if (attendances.length === 0) {
+                        document.getElementById('emptyMessage').style.display = 'block';
+                    } else {
+                        // Update statistics
+                        document.getElementById('totalClasses').textContent = attendances.length;
+
+                        // Populate table
+                        const tbody = document.getElementById('historyBody');
+
+                        attendances.forEach(a => {
+                            const row = document.createElement('tr');
+                            row.innerHTML = `
+                                <td>
+                                    <strong>${a.courseCode}</strong><br>
+                                    <small class="text-muted">${a.courseName}</small>
+                                </td>
+                                <td>${a.date}</td>
+                                <td>
+                                    <span class="badge bg-success">
+                                        ${a.checkInTime}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="font-monospace text-muted">${a.sessionId}</span>
+                                </td>
+                            `;
+                            tbody.appendChild(row);
+                        });
+
+                        document.getElementById('historyTableContainer').style.display = 'block';
+                    }
+                } else {
+                    document.getElementById('loadingMessage').innerHTML = `
+                        <div class="text-center p-5">
+                            <i class="bi bi-exclamation-circle text-danger fs-1 mb-3 d-block"></i>
+                            <p class="text-danger">Error loading attendance history</p>
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('loadingMessage').innerHTML = `
+                    <div class="text-center p-5">
+                        <i class="bi bi-exclamation-triangle text-warning fs-1 mb-3 d-block"></i>
+                        <p class="text-warning">An error occurred while loading your history</p>
+                    </div>
+                `;
+            }
+        }
+
+        // Load history when page loads
+        window.addEventListener('load', loadHistory);
+    </script>
+</body>
+</html>
+
+
+
