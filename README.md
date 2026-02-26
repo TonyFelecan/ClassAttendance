@@ -1,350 +1,213 @@
-# Class Attendance System
+# ClassAttendance - SSATR IA 2025
 
-A real-time classroom attendance tracking system using QR codes, built with Spring Boot, RabbitMQ, WebSocket, and PostgreSQL.
-
-## 🌟 Features
-
-### Professor Interface
-- ✅ Generate unique QR codes for each class session
-- ✅ QR codes contain: timestamp and course ID
-- ✅ Set expiration time for QR codes (default: 10 minutes)
-- ✅ View real-time attendance count and student list
-- ✅ Live updates via WebSocket
-- ✅ Session management (activate/deactivate)
-
-### Student Interface
-- ✅ Scan QR code to mark attendance
-- ✅ Receive confirmation of successful check-in
-- ✅ View personal attendance history
-- ✅ Simple and intuitive interface
-
-### System Features
-- ✅ QR codes automatically expire after specified time
-- ✅ Real-time attendance counter visible to professor
-- ✅ Handles concurrent student check-ins
-- ✅ Prevents duplicate attendance marking
-- ✅ RabbitMQ messaging for scalability
-- ✅ WebSocket for real-time updates
-
-## 🛠️ Technology Stack
-
-### Backend
-- **Java 21**
-- **Spring Boot 4.0.3**
-- **Spring Data JPA** (PostgreSQL)
-- **Spring AMQP** (RabbitMQ)
-- **Spring WebSocket** (Real-time updates)
-- **Maven** (Build tool)
-
-### Frontend
-- **Thymeleaf** (Template engine)
-- **HTML/CSS/JavaScript**
-- **SockJS + STOMP** (WebSocket client)
-
-### Infrastructure
-- **Docker & Docker Compose** (PostgreSQL & RabbitMQ)
-- **PostgreSQL** (Database)
-- **RabbitMQ** (Message broker with management UI)
-
-### Additional Libraries
-- **ZXing** (QR code generation)
-- **Lombok** (Code simplification)
-
-## 📋 Prerequisites
-
-1. **Java 21** or higher
-2. **Docker Desktop** (for PostgreSQL and RabbitMQ)
-3. **Maven** (included via Maven Wrapper)
-
-## 🚀 Getting Started
-
-### 1. Start Docker Containers
-
-```powershell
-# Navigate to project directory
-cd C:\Users\NADMIN\IdeaProjects\ClassAttendance
-
-# Start PostgreSQL and RabbitMQ
-docker compose up -d
-```
-
-This will start:
-- **PostgreSQL** on port `5432`
-- **RabbitMQ** on port `5672`
-- **RabbitMQ Management UI** on port `15672` (http://localhost:15672)
-  - Username: `myuser`
-  - Password: `secret`
-
-### 2. Build the Application
-
-```powershell
-# Clean and build
-./mvnw.cmd clean package -DskipTests
-```
-
-### 3. Run the Application
-
-```powershell
-# Run Spring Boot application
-./mvnw.cmd spring-boot:run
-```
-
-Or run the JAR file:
-
-```powershell
-java -jar target/ClassAttendance-0.0.1-SNAPSHOT.jar
-```
-
-### 4. Access the Application
-
-Open your browser and navigate to:
-- **Home Page**: http://localhost:8080
-- **Professor Dashboard**: http://localhost:8080/professor
-- **Student Dashboard**: http://localhost:8080/student
-
-## 📱 How to Use
-
-### For Professors
-
-1. Go to http://localhost:8080/professor
-2. Select a course from the dropdown
-3. Set expiration time (1-60 minutes)
-4. Click "Generate QR Code"
-6. Display the QR code to students
-7. Click "View Live Attendance" to monitor check-ins in real-time
-
-### For Students
-
-1. Go to http://localhost:8080/student
-2. Enter your Student ID (use: STU001, STU002, STU003, or STU004 for demo)
-3. Copy the entire QR code data from professor's screen
-4. Paste into "Session Code" field
-5. Click "Check In"
-6. View your attendance history anytime
-
-## 🗄️ Sample Data
-
-The application comes pre-loaded with sample data:
-
-### Courses
-- **CS101** - Introduction to Computer Science (Dr. Smith)
-- **MATH201** - Calculus II (Dr. Johnson)
-- **ENG102** - English Composition (Prof. Williams)
-
-### Students
-- **STU001** - John Doe (john.doe@university.edu)
-- **STU002** - Jane Smith (jane.smith@university.edu)
-- **STU003** - Bob Wilson (bob.wilson@university.edu)
-- **STU004** - Alice Brown (alice.brown@university.edu)
-
-## 🔌 API Endpoints
-
-### Professor API
-```
-POST   /api/professor/sessions/generate          - Generate QR code
-GET    /api/professor/sessions/{id}              - Get session details
-GET    /api/professor/sessions/{id}/attendances  - Get session attendances
-POST   /api/professor/sessions/{id}/deactivate   - Close session
-```
-
-### Student API
-```
-POST   /api/student/attendance/checkin           - Check in to class
-GET    /api/student/attendance/history/{id}      - Get attendance history
-```
-
-### WebSocket
-```
-STOMP  /ws-attendance                            - WebSocket endpoint
-Topic  /topic/attendance/{sessionId}             - Real-time attendance updates
-```
-
-## 🐳 Docker Services
-
-### PostgreSQL
-```yaml
-Database: mydatabase
-Username: myuser
-Password: secret
-Port: 5432
-```
-
-### RabbitMQ
-```yaml
-Username: myuser
-Password: secret
-AMQP Port: 5672
-Management UI: http://localhost:15672
-Queue: attendance.updates
-```
-
-## 📊 Database Schema
-
-```
-courses
-  ├─ id (PK)
-  ├─ course_code (UNIQUE)
-  ├─ course_name
-  └─ professor_name
-
-students
-  ├─ id (PK)
-  ├─ student_id (UNIQUE)
-  ├─ first_name
-  ├─ last_name
-  └─ email (UNIQUE)
-
-attendance_sessions
-  ├─ id (PK)
-  ├─ course_id (FK)
-  ├─ session_code (UNIQUE)
-  ├─ start_time
-  ├─ expiration_time
-  ├─ active
-  └─ created_at
-
-attendances
-  ├─ id (PK)
-  ├─ session_id (FK)
-  ├─ student_id (FK)
-  ├─ check_in_time
-  └─ device_info
-  └─ UNIQUE(session_id, student_id)
-```
-
-## 🔧 Configuration
-
-Edit `src/main/resources/application.properties` to customize:
-
-```properties
-# Server Port
-server.port=8080
-
-# QR Code Expiration
-attendance.qr.default-expiration-minutes=10
-
-# Database Configuration
-spring.datasource.url=jdbc:postgresql://localhost:5432/mydatabase
-spring.datasource.username=myuser
-spring.datasource.password=secret
-
-# RabbitMQ Configuration
-spring.rabbitmq.host=localhost
-spring.rabbitmq.port=5672
-spring.rabbitmq.username=myuser
-spring.rabbitmq.password=secret
-```
-
-## 🧪 Testing the Application
-
-### Test QR Code Generation
-```bash
-curl -X POST http://localhost:8080/api/professor/sessions/generate \
-  -H "Content-Type: application/json" \
-  -d '{
-    "courseId": 1,
-    "expirationMinutes": 10
-  }'
-```
-
-### Test Student Check-in
-```bash
-curl -X POST http://localhost:8080/api/student/attendance/checkin \
-  -H "Content-Type: application/json" \
-  -d '{
-    "sessionCode": "YOUR_SESSION_CODE",
-    "studentId": "STU001",
-    "deviceInfo": "Test Device"
-  }'
-```
-
-## 🐛 Troubleshooting
-
-### Docker containers not starting
-```powershell
-# Check Docker Desktop is running
-docker --version
-
-# View logs
-docker compose logs
-
-# Restart containers
-docker compose down
-docker compose up -d
-```
-
-### Port already in use
-If port 8080 is already in use, change it in `application.properties`:
-```properties
-server.port=8081
-```
-
-### Database connection errors
-Ensure PostgreSQL container is running:
-```powershell
-docker ps | Select-String postgres
-```
-
-### RabbitMQ connection errors
-Check RabbitMQ container status:
-```powershell
-docker ps | Select-String rabbitmq
-```
-
-## 📝 Project Structure
-
-```
-ClassAttendance/
-├── src/main/java/org/example/classattendance/
-│   ├── config/              # Configuration classes
-│   │   ├── RabbitMQConfig.java
-│   │   └── WebSocketConfig.java
-│   ├── controller/          # REST & Web controllers
-│   │   ├── ProfessorController.java
-│   │   ├── StudentController.java
-│   │   └── WebController.java
-│   ├── dto/                 # Data Transfer Objects
-│   ├── entity/              # JPA Entities
-│   ├── repository/          # Spring Data repositories
-│   └── service/             # Business logic
-├── src/main/resources/
-│   ├── application.properties
-│   └── templates/           # Thymeleaf templates
-├── compose.yaml             # Docker Compose configuration
-├── pom.xml                  # Maven configuration
-└── README.md                # This file
-```
-
-## 🎯 Future Enhancements
-
-- [ ] Add authentication and authorization (Spring Security)
-- [ ] Implement professor accounts and login
-- [ ] Generate attendance reports (PDF/Excel)
-- [ ] Email notifications
-- [ ] Mobile app for QR scanning
-- [ ] Analytics dashboard
-- [ ] Multi-language support
-
-## 📄 License
-
-This project is created for educational purposes.
-
-## 👥 Support
-
-For issues or questions:
-1. Check the troubleshooting section
-2. Review application logs
-3. Check Docker container logs: `docker compose logs`
-
-## 🎓 Demo Credentials
-
-Use these student IDs for testing:
-- `STU001` - John Doe
-- `STU002` - Jane Smith
-- `STU003` - Bob Wilson
-- `STU004` - Alice Brown
+**Student:** Felecan Anton-Vlad  
+**Scenario:** 1 - Real-Time Attendance System
 
 ---
 
-**Built with ❤️ using Spring Boot**
+## Project Overview
 
+This is a web application that allows professors to track student attendance in real time using QR codes. The professor generates a QR code at the start of class, students scan it or enter the code in their browser, and the professor can see who checked in live. The system also keeps a history of attendance for each student.
+
+---
+
+## Key Features
+
+- **Feature 1:** Professors can generate a unique QR code for each class session with a configurable expiration time (default 10 minutes)
+- **Feature 2:** Students can check in by scanning the QR code or manually entering the session code in the browser
+- **Feature 3:** The professor's dashboard updates in real time showing the attendance count and student names as they check in
+- **Feature 4:** Optional geolocation lock — the professor can require students to be physically present within a set distance from the classroom
+
+---
+
+## Technology Stack
+
+### Backend
+- Java 21, Spring Boot 4.0.3
+- RabbitMQ (message broker for check-in events)
+- PostgreSQL 17
+
+### Frontend
+- Thymeleaf (HTML templates rendered by the server)
+- Bootstrap 5, Bootstrap Icons
+- JavaScript (Fetch API, WebSocket/STOMP client)
+
+### Infrastructure
+- Docker, Docker Compose
+- Maven
+
+### Additional Tools/Libraries
+- ZXing 3.5.3 — QR code image generation
+- Lombok — reduces boilerplate Java code
+- SockJS + STOMP.js — real-time WebSocket communication in the browser
+- Spring WebSocket — server-side WebSocket support
+
+---
+
+## System Architecture
+
+### High-Level Architecture
+
+```
+  Professor Browser                Student Browser
+        │                                │
+        │  HTTP / WebSocket              │  HTTP
+        ▼                                ▼
+┌───────────────────────────────────────────────┐
+│           Spring Boot Application             │
+│                                               │
+│  Controllers → Services → Repositories        │
+└──────────────┬────────────────┬───────────────┘
+               │                │
+        ┌──────▼──────┐  ┌──────▼──────┐
+        │ PostgreSQL  │  │  RabbitMQ   │
+        └─────────────┘  └─────────────┘
+```
+
+### Main Components
+
+- **ProfessorController:** Handles requests to generate QR codes, view sessions and see who checked in
+- **StudentController:** Handles the check-in request and returns the attendance history for a student
+- **AttendanceService:** Contains all the business logic — validates the session code, checks expiration, validates GPS location, saves the attendance record and sends real-time updates
+- **QRCodeService:** Generates the QR code image (PNG encoded as Base64) using the ZXing library
+- **MessagingService:** Publishes a message to RabbitMQ every time a student checks in
+- **WebController:** Serves the HTML pages (professor dashboard, student check-in, history)
+
+---
+
+## Data Flows
+
+### Student Check-In Flow
+
+1. Student opens the check-in page (either by scanning the QR code or navigating to the URL)
+2. The browser optionally captures the student's GPS coordinates
+3. Student submits the session code and their student ID or email
+4. The request is sent to `POST /api/student/attendance/checkin`
+5. The backend validates the session (not expired, student not already checked in, GPS within allowed radius if enabled)
+6. The attendance record is saved to the database
+7. A message is published to RabbitMQ (`attendance.updates` queue)
+8. A WebSocket message is pushed to the professor's live dashboard via `/topic/attendance/{sessionId}`
+9. The professor's page updates the counter and list without refreshing
+
+---
+
+## Simulations and Simplifications
+
+- QR code scanning is simulated — students enter the session code manually in a text field or open the URL that the QR encodes
+- There is no mobile app — a responsive web page works in the phone browser instead
+- GPS location is read from the browser's Geolocation API; in a real system a dedicated mobile app would provide more accurate indoor positioning
+- There is no university login system — students identify themselves by entering their student ID or institutional email
+- RabbitMQ messages are published but there is no consumer service yet — the queue is there to demonstrate the integration
+
+---
+
+## Screenshots
+
+### Professor Dashboard
+![Professor Dashboard](screenshots/LiveAttendance.png)
+
+### QR Code Generation
+![QR Code Generation](screenshots/QRCode.png)
+
+### Live Attendance Monitoring
+![Live Attendance Monitoring](screenshots/LiveAttendance.png)
+
+### Student Check-In Page
+![Student Check-In Page](screenshots/StudentDashboard.png)
+
+### Student Attendance History
+![Student Attendance History](screenshots/AttendanceHistory.png)
+
+---
+
+## Database Schema
+
+The application uses four tables:
+
+- **courses** — stores course code, name and professor name
+- **students** — stores student ID, first name, last name and email
+- **attendance_sessions** — one record per class session; stores the session code, expiration time, active status and optional GPS coordinates for the geolocation lock
+- **attendances** — one record per student per session (unique constraint prevents duplicates); stores the check-in timestamp
+
+```
+courses (id, course_code, course_name, professor_name)
+    │
+    └──< attendance_sessions (id, course_id, session_code, start_time, expiration_time,
+                               active, latitude, longitude, allowed_radius_meters)
+                │
+                └──< attendances (id, session_id, student_id, check_in_time, device_info)
+                                        │
+students (id, student_id, first_name, last_name, email) ──────────────────────────┘
+```
+
+---
+
+## Running the Application
+
+### Prerequisites
+- Java 21 or higher
+- Docker and Docker Compose
+- Maven 3.8+
+
+### Setup Instructions
+
+1. Clone the repository
+```bash
+git clone [repository-url]
+cd ClassAttendance
+```
+
+2. Start infrastructure services
+```bash
+docker-compose up -d
+```
+
+3. Build the application
+```bash
+mvn clean install
+```
+
+4. Run the application
+```bash
+mvn spring-boot:run
+```
+
+> **Note:** The project uses `spring-boot-docker-compose`, so if Docker is running, step 2 is optional — Spring Boot will start the containers automatically.
+
+5. Access the application
+  - Web Interface: http://localhost:8080
+  - Professor Dashboard: http://localhost:8080/professor
+  - Student Check-In: http://localhost:8080/student
+  - RabbitMQ Management: http://localhost:15672 (user: `myuser`, password: `secret`)
+
+### Demo Students (pre-loaded on first start)
+
+| Student ID | Email |
+|---|---|
+| STU001 | doe.john@student.utcluj.ro |
+| STU002 | smith.jane@student.utcluj.ro |
+| STU003 | wilson.bob@student.utcluj.ro |
+| STU004 | brown.alice@student.utcluj.ro |
+
+---
+
+## Challenges and Solutions
+
+**Challenge 1: Preventing duplicate check-ins**
+Solution: Added a unique constraint on `(session_id, student_id)` in the database so the same student cannot check in twice to the same session. The service also checks for an existing record before saving.
+
+**Challenge 2: Testing QR code scanning without a dedicated scanner**
+Solution: Each session has a unique text code that students can type manually. I also opened port 8080 on my local machine so I could test the check-in flow from my phone browser by scanning the QR code with the camera app and opening the URL directly.
+
+**Challenge 3: Slow development due to high resource usage**
+Solution: Running Docker and the IDE at the same time used a lot of memory and CPU. I fixed this by limiting Docker to 2 CPUs and 4 GB RAM in the Docker Desktop settings, which made the machine more responsive during development.
+
+---
+
+## Future Improvements
+
+
+1. **Real QR code scanning in the browser** — instead of typing the code manually, students could use their phone camera directly on the check-in page with a JavaScript scanning library
+2. **Attendance export** — professors could download a CSV or PDF of the attendance list for a session, which would be useful for grading or record keeping
+3. **Deploy to the cloud** — right now the app only runs locally; hosting it online would mean no setup is needed and it could be used from any device
+4. **Student accounts with login** — instead of just typing a student ID, students would log in with a username and password so attendance records are more trustworthy
